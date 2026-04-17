@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+title: "STFA-ResNet: Joint Spatiotemporal-Frequency Channel Estimation for High-Mobility MIMO-OFDM Systems"
+message: "If you use this software, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: Lin
+    given-names: Jiaming
+repository-code: "https://github.com/TomLjm/STFA-ResNet"
+license: MIT
+keywords:
+  - MIMO-OFDM
+  - channel estimation
+  - deep learning
+  - high mobility
+abstract: "Open-source implementation of STFA-ResNet and baselines for high-mobility MIMO-OFDM channel estimation experiments."

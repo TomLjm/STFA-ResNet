@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+wandb/
+tmp*/
+pymp-*/
+*.log
+data/
+results/
+!results/*.template.csv
+!results/*.example.csv
+*.pt
+checkpoints/
+!checkpoints/.gitkeep
