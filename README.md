@@ -164,16 +164,6 @@ bash run_ablation_background.sh
 python summarize_ablation.py
 ```
 
-## Optional: End-to-End Script
-
-For convenience only:
-
-```bash
-bash scripts/reproduce_all.sh
-```
-
-For paper-grade reporting, prefer the modular protocol above.
-
 ## Result Artifacts
 
 - `results/benchmark_summary.csv`
