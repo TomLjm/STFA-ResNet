@@ -1,29 +1,69 @@
 # STFA-ResNet
 
-**STFA-ResNet: Joint Spatiotemporal-Frequency Channel Estimation for High-Mobility MIMO-OFDM Systems**
+Official codebase for **STFA-ResNet: Joint Spatiotemporal-Frequency Channel Estimation for High-Mobility MIMO-OFDM Systems**.
 
-本仓库用于复现论文实验（训练、对比评测、消融汇总、曲线 CSV 导出）。
+This repository provides a reproducible research pipeline for:
+- STF-aware model training (`STFA`, `SF-CNN`, `DeepMIMO-Net`)
+- NMSE/BER evaluation under high mobility
+- cross-channel generalization analysis (`CDL-C only` vs `Mixed (A+C+D)`)
+- ablation studies and result summarization
 
-## 1. 环境安装
+## Method Overview
+
+STFA-ResNet is designed for doubly selective channels in high-mobility MIMO-OFDM systems.  
+It combines:
+
+1. **3D convolution** for joint spatiotemporal-frequency feature encoding
+2. **BiLSTM** for Doppler-aware bidirectional temporal dynamics
+3. **SE attention** for channel-wise denoising and feature recalibration
+4. **Physics-constrained loss** with time/frequency smoothness regularization
+
+Compared with LS/MMSE and representative deep baselines, the paper reports better NMSE/BER robustness, especially under low-SNR and high-Doppler conditions.
+
+## Repository Structure
+
+```text
+.
+├── main.py                                  # train/eval entrypoint
+├── train.py                                 # training loop and checkpointing
+├── config.py                                # experiment profiles and hyperparameters
+├── dataset.py                               # online/precomputed dataset loaders
+├── channel_model.py                         # 3GPP-style CDL channel generation
+├── mimo_ofdm.py                             # pilot transmission and classical estimators
+├── scripts/
+│   ├── run_benchmarks.py                    # unified benchmark table
+│   ├── export_nmse_curves.py                # NMSE vs SNR / velocity CSV
+│   ├── export_ber_curves.py                 # BER vs SNR CSV
+│   ├── export_cross_model_generalization.py # Table-I style generalization CSV
+│   ├── plot_paper_figures.py                # optional plotting utility
+│   └── reproduce_all.sh                     # optional all-in-one script
+└── summarize_ablation.py                    # ablation log summarization
+```
+
+## Environment Setup
+
+### Option A: pip
 
 ```bash
 pip install -r requirements.txt
 ```
 
-或：
+### Option B: conda
 
 ```bash
 conda env create -f environment.yml
 conda activate stfa-resnet
 ```
 
-## 2. 复现档位与论文对应
+## Experiment Profiles
 
-通过 `STFA_PROFILE` 控制规模：
+Use `STFA_PROFILE` to select scale:
 
-- `small`：功能冒烟
-- `repro`（默认）：单卡友好复现实验流程
-- `full`：论文完整规模（`Nt=64, Nr=16, K=256, train/val/test=15000/2000/2000`）
+- `small`: smoke test
+- `repro` (default): single-GPU friendly
+- `full`: paper-scale setting (`Nt=64, Nr=16, K=256`, `train/val/test=15000/2000/2000`)
+
+Recommended default:
 
 ```bash
 export STFA_PROFILE=repro
@@ -32,40 +72,22 @@ export ACCUM_STEPS=2
 export USE_WANDB=0
 ```
 
-> 说明：默认关闭 WandB，避免无账号/离线环境复现失败；如需记录可设 `USE_WANDB=1`。
+## Reproducibility Protocol (Modular, Recommended)
 
-## 3. 一键脚本（可选）
+> This repository is organized as modular stages. Run each stage independently for transparent and auditable reproduction.
 
-```bash
-bash scripts/reproduce_all.sh
-```
-
-该脚本会自动：
-
-1. 校验并清理坏数据
-2. 补齐缺失数据块
-3. 训练 `stfa/sfcnn/deepmimo` 三个模型（分别保存独立权重）
-4. 输出 benchmark 汇总
-5. 导出逐点 NMSE 曲线 CSV
-
-默认权重路径：
-
-- `checkpoints/stfa_best.pt`
-- `checkpoints/sfcnn_best.pt`
-- `checkpoints/deepmimo_best.pt`
-
-## 4. 分步复现命令（推荐）
-
-### 4.1 数据生成与校验
+### 1) Data Integrity Check and Completion
 
 ```bash
 python check_and_remove_bad_chunks.py --remove-bad --manifest
 python generate_dataset.py --resume --only-missing --manifest
 ```
 
-输出在 `data/`，包含 `data/data_manifest.json`。
+Artifacts:
+- `data/data_manifest.json`
+- `data/{train,val,test}_chunk_*.npz`
 
-### 4.2 训练（务必使用独立 checkpoint）
+### 2) Train Deep Models (Independent Checkpoints)
 
 ```bash
 CKPT_PATH=checkpoints/stfa_best.pt python main.py --mode train --model-name stfa
@@ -73,7 +95,7 @@ CKPT_PATH=checkpoints/sfcnn_best.pt python main.py --mode train --model-name sfc
 CKPT_PATH=checkpoints/deepmimo_best.pt python main.py --mode train --model-name deepmimo
 ```
 
-### 4.3 评测与基线
+### 3) Single-Model Evaluation and Classical Baselines
 
 ```bash
 python main.py --mode eval --model-name stfa --model checkpoints/stfa_best.pt
@@ -82,7 +104,7 @@ python main.py --mode baseline --baseline-type ls
 python main.py --mode baseline --baseline-type mmse
 ```
 
-### 4.4 统一 benchmark 与曲线导出
+### 4) Unified Benchmark and NMSE Curves
 
 ```bash
 python scripts/run_benchmarks.py \
@@ -96,9 +118,9 @@ python scripts/export_nmse_curves.py \
   --deepmimo-ckpt checkpoints/deepmimo_best.pt
 ```
 
-> 注意：`run_benchmarks.py` 与 `export_nmse_curves.py` 现在会强校验三模型 checkpoint，缺失会直接报错，避免“未训练模型被误评测”。
+`run_benchmarks.py` and `export_nmse_curves.py` enforce checkpoint existence to prevent accidental evaluation of untrained models.
 
-### 4.5 BER 曲线导出（对应论文 BER 图）
+### 5) BER Curves (Paper BER Figure)
 
 ```bash
 python scripts/export_ber_curves.py \
@@ -109,21 +131,21 @@ python scripts/export_ber_curves.py \
   --output results/ber_vs_snr.csv
 ```
 
-### 4.6 跨信道泛化表导出（对应论文 Table I）
+### 6) Cross-Model Generalization (Paper Table I Style)
 
-先分别训练两份 STFA 权重：
+Train two STFA checkpoints:
 
 ```bash
-# 训练设置一：CDL-C only
+# Setting A: trained on CDL-C only
 export CDL_MODEL=CDL-C
 CKPT_PATH=checkpoints/stfa_cdlc_only.pt python main.py --mode train --model-name stfa
 
-# 训练设置二：Mixed(A+C+D)
+# Setting B: trained on mixed CDL-A/CDL-C/CDL-D
 export CDL_MODEL=MIXED
 CKPT_PATH=checkpoints/stfa_mixed_acd.pt python main.py --mode train --model-name stfa
 ```
 
-导出泛化表：
+Export Table-I style CSV:
 
 ```bash
 python scripts/export_cross_model_generalization.py \
@@ -135,26 +157,36 @@ python scripts/export_cross_model_generalization.py \
   --output results/cross_model_generalization.csv
 ```
 
-### 4.7 消融实验
+### 7) Ablation Study
 
 ```bash
 bash run_ablation_background.sh
 python summarize_ablation.py
 ```
 
-## 5. 结果文件说明
+## Optional: End-to-End Script
 
-- `results/benchmark_summary.csv`：统一对比表
-- `results/nmse_vs_snr.csv`：SNR 曲线原始数据
-- `results/nmse_vs_velocity.csv`：速度曲线原始数据
-- `results/ber_vs_snr.csv`：BER 曲线原始数据
-- `results/cross_model_generalization.csv`：跨信道泛化表（Table I 风格）
-- `ablation_summary.md` / `ablation_summary.csv`：消融汇总
-- `data/data_manifest.json`：预生成数据完整性信息
+For convenience only:
 
-## 6. 外部 baseline（Channelformer）接入
+```bash
+bash scripts/reproduce_all.sh
+```
 
-本仓库不内置 Channelformer 实现，采用外部评测结果接入方式。
+For paper-grade reporting, prefer the modular protocol above.
+
+## Result Artifacts
+
+- `results/benchmark_summary.csv`
+- `results/nmse_vs_snr.csv`
+- `results/nmse_vs_velocity.csv`
+- `results/ber_vs_snr.csv`
+- `results/cross_model_generalization.csv`
+- `ablation_summary.md`
+- `ablation_summary.csv`
+
+## Channelformer Integration
+
+Channelformer is treated as an external baseline and merged via CSV.
 
 ```bash
 python scripts/run_benchmarks.py \
@@ -164,16 +196,17 @@ python scripts/run_benchmarks.py \
   --channelformer-csv results/channelformer_eval.csv
 ```
 
-CSV 列要求：
+Required CSV fields:
 
-`model,nmse_db_at_train_snr,params_m,inference_sec_100samples,source`，且需包含 `model=channelformer` 的行。
+`model,nmse_db_at_train_snr,params_m,inference_sec_100samples,source`  
+and one row with `model=channelformer`.
 
-## 7. 复现实用说明
+## Practical Notes
 
-- 若显存不足：优先 `STFA_PROFILE=repro`，再调小 `BATCH_SIZE` 或增大 `ACCUM_STEPS`
-- 若数据校验失败：先 `check_and_remove_bad_chunks.py --remove-bad`，再 `generate_dataset.py --resume --only-missing`
-- 若追求论文主结果，请使用 `STFA_PROFILE=full` 并报告硬件与训练时长
+- If GPU memory is limited: use `STFA_PROFILE=repro`, reduce `BATCH_SIZE`, increase `ACCUM_STEPS`.
+- If precomputed data checks fail: rerun data cleaning/completion in Stage 1.
+- For paper-level numbers, use `STFA_PROFILE=full` and report hardware/runtime details.
 
-## 8. 引用
+## Citation
 
-见 `CITATION.cff`。
+Please cite this repository using `CITATION.cff`.
